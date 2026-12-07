@@ -1,0 +1,29 @@
+name: windows-udp-check
+permissions:
+    contents: read
+on:
+    push:
+        branches:
+            - ci/windows-udp-check
+jobs:
+    oversized-datagram:
+        name: ${{ matrix.name }}
+        runs-on: windows-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    # Parent of the udp.rs fix: expected to fail on Windows.
+                    - name: before-fix
+                      ref: c9434b930efb7ddd9c73cb632073ecba76f3eaa9
+                    - name: after-fix
+                      ref: aa7a2bf
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  ref: ${{ matrix.ref }}
+                  fetch-depth: 0
+            - name: Use the test from the fix commit
+              run: git checkout aa7a2bf -- tests/udp.rs
+            - name: Run the oversized datagram test
+              run: cargo test --locked --no-default-features --features udp --test udp oversized_datagram_does_not_stop_server -- --exact --nocapture
