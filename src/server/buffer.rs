@@ -103,11 +103,15 @@ impl MemoryPool {
             .unwrap_or(Self::MAX_MESSAGE_SIZE)
             .min(Self::MAX_MESSAGE_SIZE);
 
-        Buffer(Some(
-            self.0
-                .pop()
-                .unwrap_or_else(|| BytesMut::with_capacity(capacity)),
-        ))
+        let mut bytes = self
+            .0
+            .pop()
+            .unwrap_or_else(|| BytesMut::with_capacity(capacity));
+
+        // A pooled buffer may have been sized for a smaller message.
+        bytes.reserve(capacity);
+
+        Buffer(Some(bytes))
     }
 
     // Return a buffer to the pool.
@@ -165,5 +169,21 @@ impl DerefMut for Buffer {
 impl Drop for Buffer {
     fn drop(&mut self) {
         MEMORY_POOL.return_buffer(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A UDP receive reads into the buffer's spare capacity, so a small pooled buffer
+    // would truncate the datagram.
+    #[tokio::test]
+    async fn pooled_buffer_has_requested_capacity() {
+        while MEMORY_POOL.0.pop().is_some() {}
+
+        drop(Buffer::with_capacity(28));
+
+        assert!(Buffer::new().capacity() >= Buffer::MAX_MESSAGE_SIZE);
     }
 }
