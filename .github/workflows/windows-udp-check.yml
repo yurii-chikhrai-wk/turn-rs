@@ -17,13 +17,21 @@ jobs:
                     - name: before-fix
                       ref: c9434b930efb7ddd9c73cb632073ecba76f3eaa9
                     - name: after-fix
-                      ref: aa7a2bf
+                      ref: aa7a2bf1a9c73e6b4d92db05140e592c38937fe0
         steps:
             - uses: actions/checkout@v4
               with:
                   ref: ${{ matrix.ref }}
                   fetch-depth: 0
             - name: Use the test from the fix commit
-              run: git checkout aa7a2bf -- tests/udp.rs
+              run: git checkout aa7a2bf1a9c73e6b4d92db05140e592c38937fe0 -- tests/udp.rs
             - name: Run the oversized datagram test
-              run: cargo test --locked --no-default-features --features udp --test udp oversized_datagram_does_not_stop_server -- --exact --nocapture
+              shell: bash
+              run: |
+                  set +e -o pipefail
+                  cargo test --locked --no-default-features --features udp --test udp oversized_datagram_does_not_stop_server -- --exact --nocapture 2>&1 | tee out.txt
+                  code=$?
+                  # Logs need a token to read; annotations do not.
+                  grep -E "^test |panicked|Error|error(\[|:)|test result" out.txt | tail -8 | while IFS= read -r line; do echo "::notice::$line"; done
+                  echo "::notice::exit=$code"
+                  exit $code
